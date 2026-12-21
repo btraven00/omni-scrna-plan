@@ -1,0 +1,12 @@
+# runs the 7-integrate-py module (INTG8: in_scanorama) on be1, over one FILT/NORM/FEAT/PCA stream
+# INTG8 reads DATA (rawdata_h5ad, properties_info), FEAT (normalized_selected_h5) and PCA
+# (embedding_tsv, loadings_tsv); be1 is a d_integration dataset, so it provides runs_intg8.
+# Usage: ob run benchmark_conda.yaml --filter filters/scanorama.yaml
+# 44d965bf = d_integration's be1 combo; it changes if that parameter set changes.
+picks:
+  DATA: {d_integration: ["44d965bf"]}
+  FILT: {fi_scrapper: first}
+  NORM: {nr_scrapper: first}
+  FEAT: {fe_scrapper: first}
+  PCA:  {pc_scrapper: first}
+  INTG8: {in_scanorama: all}

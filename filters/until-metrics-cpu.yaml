@@ -1,0 +1,23 @@
+# Slice: be1, CPU arms (PCA + ISOMAP) through NNG and CLUST (first combo per arm), GRAPH_M per graph,
+# CLUST_M per clustering, NORM_M per embedding, EMBED_M per dataset, PCA_M per FEAT node,
+# PCA_RESULTS and REPORT_PCA.
+# Usage: ob run benchmark_conda.yaml --filter filters/until-metrics-cpu.yaml -- --resources mem_mb=<MB the machine can spare>
+#   (EMBED_M declares 16 GB per job; without the budget 32 cores means 32 jobs = 384 GB)
+# 44d965bf = d_integration's be1 combo; it changes if that parameter set changes.
+# --filter skips requires_capabilities pruning, so GPU arms (pc_rapids*, nn_rapids, cl_rapids) are left out by hand.
+picks:
+  DATA: {d_integration: ["44d965bf"]}
+  FILT: {'*': first}
+  NORM: {'*': first}
+  FEAT: {'*': first}
+  PCA:  {pc_exact: first, pc_scanpy: first, pc_scrapper: first, pc_rcppml: first, pc_rcppml_nmf: first}
+  ISOMAP: {dr_isomap: first}
+  NNG:  {nn_scanpy: first}
+  CLUST: {cl_scanpy: first, cl_seurat: first, cl_scrapper: first}
+  EMBED_M: {'*': all}
+  NORM_M: {"*": all}
+  CLUST_M: {"*": all}
+  GRAPH_M: {'*': all}
+  PCA_M: {'*': all}
+  PCA_RESULTS: {'*': all}
+  REPORT_PCA: {'*': all}

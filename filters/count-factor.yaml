@@ -1,0 +1,11 @@
+# runs the count-factor module (CNTFCT: cntfct, newwave + scgbm + glmpca) on be1, over one
+# FILT/NORM/FEAT stream; CNTFCT reads DATA (rawdata_h5ad), FILT (filtered_cellids) and FEAT
+# (normalized_selected_h5, for its gene set).
+# Usage: ob run benchmark_conda.yaml --filter filters/count-factor.yaml
+# 44d965bf = d_integration's be1 combo; it changes if that parameter set changes.
+picks:
+  DATA: {d_integration: ["44d965bf"]}
+  FILT: {fi_scrapper: first}
+  NORM: {nr_scrapper: first}
+  FEAT: {fe_scrapper: first}
+  CNTFCT: {cntfct: all}

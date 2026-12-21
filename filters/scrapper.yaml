@@ -1,0 +1,9 @@
+# runs all scrapper modules + all of DATA
+picks:
+  DATA: {'*': all}
+  FILT: {fi_scrapper: all}
+  NORM: {nr_scrapper: all}
+  FEAT: {fe_scrapper: all}
+  PCA:  {pc_scrapper: all}
+  NNG:  {nn_scanpy: first}
+  CLUST: {cl_scrapper: all, cl_scrapper_walktrap: all}

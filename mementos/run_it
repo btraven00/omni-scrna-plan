@@ -5,7 +5,7 @@ ob run benchmark_minimal.yaml -d --unpinned --with-capability gpu
 grep "ob run" mementos/slurm-runner.sh
 grep "CONDA_ENV" mementos/slurm-runner.sh
 sbatch mementos/slurm-runner.sh
-ob run benchmark_minimal.yaml -c 5 --with-capability gpu --until PCA
+ob run benchmark_minimal.yaml -c 5 --with-capability gpu --until PCA --filter filters/until-pca-gpu.yaml
 prlimit --rss=64g --cpu=10000 ob run benchmark_minimal.yaml -c 8 --unpinned --continue-on-error
 prlimit --rss=64g --cpu=10000 ob run benchmark_conda.yaml -c 8 --unpinned --continue-on-error
 #ob run benchmark_conda.yaml -c 16 -k --unpinned --telemetry --telemetry-output ./telem.jsonl

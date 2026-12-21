@@ -1,0 +1,12 @@
+# runs the clustering-py module (CLUST_E: cluster_optics, all 21 combos) on be1, over one
+# FILT/NORM/FEAT/PCA stream; CLUST_E reads only the PCA embedding (embedding_tsv).
+# `all` covers every algorithm/metric pairing, including brute + cosine; use `first` for one job.
+# Usage: ob run benchmark_conda.yaml --filter filters/optics.yaml
+# 44d965bf = d_integration's be1 combo; it changes if that parameter set changes.
+picks:
+  DATA: {d_integration: ["44d965bf"]}
+  FILT: {fi_scrapper: first}
+  NORM: {nr_scrapper: first}
+  FEAT: {fe_scrapper: first}
+  PCA:  {pc_scrapper: first}
+  CLUST_E: {cluster_optics: all}

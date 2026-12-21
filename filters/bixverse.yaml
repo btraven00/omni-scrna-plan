@@ -1,0 +1,10 @@
+# runs all bixverse modules + all of DATA
+picks:
+  DATA: {'*': all}
+  FILT: {fi_scrapper: first}
+  NORM: {nr_scrapper: first}
+  FEAT: {fe_scrapper: first}
+  PCA:  {pc_bixverse: all}
+  NNG:  {nn_bixverse: all}
+  CLUST: {cl_bixverse: all}
+

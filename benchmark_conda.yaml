@@ -5,7 +5,7 @@ benchmarker: "Mark Robinson <mark.robinson@mls.uzh.ch>"
 
 # Benchmark configuration
 version: "0.2.0"
-api_version: "0.4.0"
+api_version: "0.8.0"
 
 provenance:
   canonical_url: https://raw.githubusercontent.com/omni-scrna/split-stages-plan/refs/heads/main/benchmark_conda.yaml
@@ -37,9 +37,21 @@ software_environments:
   sam:
     name: SAM (sc-sam)
     conda: envs/sam.yml
-  metrics:
-    name: metrics env
-    conda: envs/metrics.yaml
+  metrics_py:
+    name: metrics, Python entrypoints
+    conda: envs/metrics-py.yml
+  metrics_scib:
+    name: metrics, integration-py (scib-metrics)
+    conda: envs/metrics-scib.yml
+  metrics_r:
+    name: metrics, R entrypoints (poem)
+    conda: envs/metrics-r.yml
+  metrics_integration_r:
+    name: metrics, integration-r (CellMixS)
+    conda: envs/metrics-integration-r.yml
+  metrics_report:
+    name: metrics, pca-report (Quarto)
+    conda: envs/metrics-report.yml
   py_conda:
     name: Python conda env
     conda: envs/py.yml
@@ -55,6 +67,9 @@ software_environments:
   count-factor:
     name: count-factor
     conda: envs/cntfct.yml
+  bixverse:
+    name: bixverse 0.10.0 (r-bixverse from almost-conductor)
+    conda: envs/bixverse.yml
   sklearn:
     name: sklearn multi-module
     conda: envs/sklearn.yml
@@ -74,28 +89,33 @@ software_environments:
   scvi:
     name: scvi-tools (CPU)
     conda: envs/scvi.yml
-  sclens:
-    name: scLENS (julia + denet from almost-conductor; Julia deps via Pkg on first run)
-    conda: envs/sclens.yml
+#  sclens:
+#    name: scLENS (julia + denet from almost-conductor; Julia deps via Pkg on first run)
+#    conda: envs/sclens.yml
 
 stages:
   - id: DATA
+    provides: [runs_feat, runs_pca, runs_intg8]
     outputs:
       - id: rawdata_h5ad
-        path: "{dataset}.h5ad"
+        path: "{module.id}.h5ad"
+        validators:
+          - script: validators/DATA/rawdata_h5ad/validate.py
+          - script: validators/DATA/rawdata_h5ad/sparse.py
       - id: rawdata_clusters_truth
-        path: "{dataset}.clusters_truth.tsv"
+        path: "{module.id}.clusters_truth.tsv"
       - id: rawdata_clusters_truth_num
-        path: "{dataset}.clusters_truth_num.txt"
+        path: "{module.id}.clusters_truth_num.txt"
       - id: properties_info
-        path: "{dataset}_properties.yaml"
+        path: "{module.id}_properties.yaml"
     modules:
-      - id: d-integration
+      - id: d_integration
+        provides: { runs_feat: "yes", runs_pca: "yes", runs_intg8: "yes" }
         name: "R-based dataset downloads (integration collection)"
         software_environment: r_conda
         repository:
           url: https://github.com/omni-scrna/1-data
-          commit: 4e4f1a5
+          commit: e20e78f
         parameters:
           - dataset_name: "be1"
             batch_var: Sample
@@ -105,34 +125,39 @@ stages:
             batch_var: study
             labels_var: clusters.truth
             sample_var: study
-      - id: d-pca
+      - id: d_pca
+        provides: { runs_pca: "yes" }
         name: "R-based dataset downloads (PCA collection)"
         software_environment: r_conda
         repository:
           url: https://github.com/omni-scrna/1-data
-          commit: 4e4f1a5
+          commit: e20e78f
         parameters:
           - dataset_name: "sc-mix"
             batch_var: null
             labels_var: cell_line
             sample_var: null
-      - id: d-feat-sel
+      - id: d_feat_sel
+        provides: { runs_feat: "yes" }
         name: "R-based dataset downloads (feature selection collection)"
         software_environment: r_conda
         repository:
           url: https://github.com/omni-scrna/1-data
-          commit: 4e4f1a5
+          #url: file:///home/mark/projects/omb/1-data
+          commit: e20e78f
         parameters:
           - dataset_name: "be1-subset"
             batch_var: Sample
             labels_var: Sample
             sample_var: Sample
-      - id: d-annotation
+      - id: d_annotation
+        provides: { runs_feat: "yes" }
         name: "R-based dataset downloads (cell type annotation collection)"
         software_environment: r_conda
         repository:
           url: https://github.com/omni-scrna/1-data
-          commit: 4e4f1a5
+          #url: file:///home/mark/projects/omb/1-data
+          commit: e20e78f
         parameters:
           - dataset_name: "cb"
             batch_var: species
@@ -145,51 +170,60 @@ stages:
       - properties_info
     outputs:
       - id: filtered_cellids
-        path: "{dataset}_cellids.txt.gz"
+        path: "{module.id}_cellids.txt.gz"
       - id: filtered_featureids
-        path: "{dataset}_featureids.txt.gz"
+        path: "{module.id}_featureids.txt.gz"
       - id: size_factor_tsv
-        path: "{dataset}_size_factors.tsv"
+        path: "{module.id}_size_factors.tsv"
     modules:
-      - id: fi-scrapper
-        name: "scrapper-style filtering"
+      - id: fi_scrapper
+        name: "scrapper-based filtering"
         software_environment: "scrapper"
         repository:
           url: https://github.com/omni-scrna/scrapper
-          commit: 64e91bb
+          commit: 23e4b71
           entrypoint: filter
+        parameters:
+          - backend: memory
+            min_cells: 5
 
   - id: NORM
+    provides: [nonneg]
     inputs:
       - rawdata_h5ad
       - filtered_cellids
       - filtered_featureids
     outputs:
       - id: normalized_h5
-        path: "{dataset}_normalized.h5"
+        path: "{module.id}_normalized.h5"
+        validators:
+          - script: validators/NORM/normalized_h5/validate.py
     modules:
-      - id: nr-scrapper
+      - id: nr_scrapper
+        provides: { nonneg: "yes" }
         name: "scrapper-based normalization"
         software_environment: "scrapper"
         repository:
           url: https://github.com/omni-scrna/scrapper
-          commit: f201861
+          commit: 23e4b71
           entrypoint: normalize
-      - id: nr-scanpy
+        parameters:
+          - backend: memory
+      - id: nr_scanpy
         name: "Python-based scRNA-seq normalization methods"
-        software_environment: "py_conda"
+        software_environment: "scanpy"
         repository:
           url: https://github.com/omni-scrna/scanpy
-          commit: b5c6855
+          commit: 9f2b818
           entrypoint: normalize
         parameters:
           - flavor: ["log1pCP10k", "analyticalPearsonResiduals"]
-      - id: nr-seurat
+      - id: nr_seurat
         name: "Seurat-based scRNA-seq normalization methods"
         software_environment: "seurat"
         repository:
           url: https://github.com/omni-scrna/seurat
-          commit: 984d35a
+          commit: 835dd0e
           entrypoint: normalize
         parameters:
           - flavor: ["sctransformv2"]
@@ -204,56 +238,57 @@ stages:
       - properties_info
     outputs:
       - id: normalized_selected_h5
-        path: "{dataset}_normalized_selected.h5"
+        path: "{module.id}_normalized_selected.h5"
+        validators:
+          - script: validators/FEAT/normalized_selected_h5/validate.py
     modules:
-      - id: fe-seurat
+      - id: fe_seurat
+        # TODO: move the requires to the stage level
+        requires: { runs_feat: "yes" }
         name: "seurat-based gene selection"
         software_environment: "seurat"
-        exclude:
-          - d-pca
         repository:
           url: https://github.com/omni-scrna/seurat
-          commit: a83045e
+          commit: 835dd0e
           entrypoint: select
         parameters:
           - selection_type: ["seurat_vst", "seurat_vst_batch", "mixhvg"]
             number_selected: 2000
-      - id: fe-scrapper
+      - id: fe_scrapper
+        requires: { runs_feat: "yes" }
         name: "scrapper-based gene selection"
         software_environment: "scrapper"
-        exclude:
-          - d-pca
         repository:
           url: https://github.com/omni-scrna/scrapper
-          commit: f201861
+          commit: 23e4b71
           entrypoint: select
         parameters:
-          - number_selected: 2000
-      - id: fe-scanpy
+          - backend: memory
+            number_selected: 2000
+      - id: fe_scanpy
+        requires: { runs_feat: "yes" }
         name: "scanpy-based gene selection"
         software_environment: "scanpy"
-        exclude:
-          - d-pca
         repository:
           url: https://github.com/omni-scrna/scanpy
-          commit: 3076328
+          commit: 9f2b818
           entrypoint: feat-select
         parameters:
           - flavor: ["pearson_residuals", "scanpy_seurat_v3"]
             number_selected: 2000
           #- flavor: ["pearson_residuals", "scanpy_seurat", "scanpy_cell_ranger"]
-      - id: fe-sam
+      - id: fe_sam
+        requires: { runs_feat: "yes" }
         name: "SAM gene selection"
         software_environment: "sam"
-        exclude:
-          - d-pca
         repository:
           url: https://github.com/omni-scrna/sam
-          commit: 6e736b3
+          commit: fa4baa2
           entrypoint: select
         parameters:
           - number_selected: 2000
             random_seed: 0
+            thresh_high: 0.96
 
   - id: PCA
     resources:
@@ -262,41 +297,76 @@ stages:
       - normalized_selected_h5
     outputs:
       - id: embedding_tsv
-        path: "{dataset}_embedding.tsv"
+        path: "{module.id}_embedding.tsv"
+        validators:
+          - script: validators/PCA/embedding_tsv/validate.R
       - id: loadings_tsv
-        path: "{dataset}_loadings.tsv"
+        path: "{module.id}_loadings.tsv"
     modules:
-      - id: pc-scanpy
+      # bixverse standardises genes by default (normalise_variance = TRUE);
+      # randomised SVD on a dense copy of the matrix.
+      - id: pc_bixverse
+        requires: { runs_pca: "yes" }
+        name: "bixverse PCA (randomised SVD, standardised)"
+        software_environment: "bixverse"
+        repository:
+          url: https://github.com/omni-scrna/bixverse
+          commit: 622bb4b
+          entrypoint: pca
+        parameters:
+          - n_components: 50
+            random_seed: 42
+            scale: [true, false]
+
+      - id: pc_scanpy
+        requires: { runs_pca: "yes" }
         name: "scanpy PCA"
         software_environment: "scanpy"
-        exclude:
-          - d-feat-sel
-          - d-annotation
         repository:
           url: https://github.com/omni-scrna/scanpy
-          commit: b41bf43
+          commit: 9f2b818
           entrypoint: pca
         parameters:
           - solver: [arpack]
-            dense: "false"
+            dense: false
+            dtype: input
+            blas_threads: 0
             n_components: 50
             random_seed: 42
           - solver: [randomized]
-            dense: "true"
+            dense: true
+            dtype: input
+            blas_threads: 0
             n_components: 50
             random_seed: 42
-      - id: pc-scrapper
-        name: "scrapper PCA"
+      # Exact reference for PCA_M: dense LAPACK SVD in float64, one parameter
+      # set so PCA_M finds exactly one reference per input matrix.
+      - id: pc_exact
+        requires: { runs_pca: "yes" }
+        name: "scanpy PCA, exact reference (dense LAPACK SVD, float64)"
+        software_environment: "scanpy"
+        repository:
+          url: https://github.com/omni-scrna/scanpy
+          commit: 9f2b818
+          entrypoint: pca
+        parameters:
+          - solver: full
+            dense: true
+            dtype: float64
+            blas_threads: 0
+            n_components: 50
+            random_seed: 42
+      - id: pc_scrapper
+        requires: { runs_pca: "yes" }
+        name: "scrapper-based PCA"
         software_environment: "scrapper"
-        exclude:
-          - d-feat-sel
-          - d-annotation
         repository:
           url: https://github.com/omni-scrna/scrapper
-          commit: d641869
+          commit: 23e4b71
           entrypoint: pca
         parameters:
           - solver: [irlba]
+            dense: false
             n_components: 50
             random_seed: 42
       # `--solver` is pinned to the input density it is valid for:
@@ -304,76 +374,108 @@ stages:
       # substitute, so our module raises rather than mis-report. Both of these
       # are the sparse-input solvers. covariance-eigh is the exact control
       # randomized-halko is seed-sensitive.
-      - id: pc-rapids
+      - id: pc_rapids
+        requires: { runs_pca: "yes" }
         name: "rapids-singlecell PCA (GPU)"
         software_environment: "rapids_singlecell"
         requires_capabilities: [gpu]
-        exclude:
-          - d-feat-sel
-          - d-annotation
         repository:
           url: https://github.com/omni-scrna/rapids-singlecell
-          commit: b28deb6
+          commit: ee6c825
           entrypoint: pca
         parameters:
-          - solver: [covariance-eigh, randomized-halko]
+          - solver: covariance-eigh
+            n_components: 50
+            dtype: float64
+          - solver: lanczos
             n_components: 50
             random_seed: 42
             dtype: float64
+          - solver: randomized-halko
+            n_components: 50
+            random_seed: 42
+            dtype: float64
+          - solver: full
+            n_components: 50
+            dtype: float64
+          - solver: jacobi
+            n_components: 50
+            dtype: float64
 
-      - id: pc-rcppml
+      - id: pc_sklearn
+        requires: { runs_pca: "yes" }
+        name: "scikit-learn PCA"
+        software_environment: "sklearn"
+        repository:
+          url: https://github.com/omni-scrna/sklearn
+          commit: b8e1719
+          entrypoint: pca
+        parameters:
+          - solver: arpack
+            n_components: 50
+            random_seed: 42
+            tol: 0.0
+            dtype: input
+          - solver: randomized-halko
+            n_components: 50
+            random_seed: 42
+            n_iter: 7
+            n_oversamples: 10
+            power_iteration_normalizer: auto
+            dtype: input
+          - solver: full
+            n_components: 50
+            dtype: input
+          - solver: covariance-eigh
+            n_components: 50
+            dtype: input
+
+      - id: pc_rcppml
+        requires: { runs_pca: "yes" }
         name: "RcppML truncated SVD (cpu)"
         software_environment: "rcppml"
-        exclude:
-          - d-feat-sel
-          - d-annotation
         repository:
           url: https://github.com/omni-scrna/rcppml
-          commit: 47a7dd4
+          commit: cb4621c
           entrypoint: pca
         parameters:
           - solver: [lanczos, krylov]
             n_components: 50
             random_seed: 42
+            backend: cpu
 
       # Same stage, not strictly a PCA: nmf reads and writes the same
       # with factors named PC1..PCk so the downstream metrics and validators can read
       # it unchanged.
-      # But, NMF is only defined on non-negative input; needs extra excludes.
-      - id: pc-rcppml-nmf
+      - id: pc_rcppml_nmf
+        requires: { nonneg: "yes", runs_pca: "yes" }
         name: "RcppML NMF (cpu)"
         software_environment: "rcppml"
-        exclude:
-          - d-feat-sel
-          - d-annotation
-          # NMF is only defined on non-negative input, 
-          # That rules out the Pearson-residual normalisations:
-          # nr-seurat (sctransformv2) and nr-scanpy's
-          # analyticalPearsonResiduals. 
-          # TODO: Split nr-scanpy's two flavors into separate module ids to get the log one.
-          - nr-seurat
-          - nr-scanpy
+        # NMF is only defined on non-negative input,
+        # That rules out the Pearson-residual normalisations:
+        # nr_seurat (sctransformv2) and nr_scanpy's
+        # analyticalPearsonResiduals.
+        # TODO: Split nr_scanpy's two flavors into separate module ids to get the log one.
         repository:
           url: https://github.com/omni-scrna/rcppml
-          commit: 47a7dd4
+          commit: cb4621c
           entrypoint: nmf
         parameters:
           - loss: [mse]
             n_components: 50
             random_seed: 42
+            backend: cpu
 
       # GPU variants.
       # We split so that the DAG can run on GPU-less hosts
-      - id: pc-rcppml-gpu
+      - id: pc_rcppml_gpu
         name: "RcppML truncated SVD (GPU)"
-        software_environment: "rcppml"
+        requires: { runs_pca: "yes" }
         requires_capabilities: [gpu]
-        exclude:
-          - d-feat-sel
-          - d-annotation
+        software_environment: "rcppml"
         repository:
           url: https://github.com/omni-scrna/rcppml
-          commit: 47a7dd4
+          commit: cb4621c
           entrypoint: pca
         parameters:
           - solver: [lanczos, krylov]
@@ -381,18 +483,14 @@ stages:
             random_seed: 42
             backend: gpu
 
-      - id: pc-rcppml-nmf-gpu
+      - id: pc_rcppml_nmf_gpu
         name: "RcppML NMF (GPU)"
+        requires: { nonneg: "yes", runs_pca: "yes" }
         requires_capabilities: [gpu]
         software_environment: "rcppml"
-        exclude:
-          - d-feat-sel
-          - d-annotation
-          - nr-seurat
-          - nr-scanpy
         repository:
           url: https://github.com/omni-scrna/rcppml
-          commit: 47a7dd4
+          commit: cb4621c
           entrypoint: nmf
         parameters:
           - loss: [mse]
@@ -407,16 +505,16 @@ stages:
       - normalized_selected_h5
     outputs:
       - id: embedding_tsv
-        path: "{dataset}_embedding.tsv"
+        path: "{module.id}_embedding.tsv"
       - id: geodesics_h5
-        path: "{dataset}_geodesics.h5"
+        path: "{module.id}_geodesics.h5"
     modules:
-      - id: dr-isomap
+      - id: dr_isomap
         name: "sklearn (landmark) Isomap"
         software_environment: "sklearn"
         repository:
           url: https://github.com/omni-scrna/sklearn
-          commit: 00d3afc
+          commit: b8e1719
           entrypoint: isomap
         parameters:
           - n_neighbors: [30]
@@ -425,56 +523,81 @@ stages:
             landmark_method: min-max
             random_seed: 42
 
-  - id: EMBED-M
+  # EMBED_M: one gather per dataset (DATA node). Every embedding_tsv under it
+  # (PCA, ISOMAP, CNTFCT, RDIMR) is scored in turn against that dataset's truth
+  # labels, into two long tables: one row per (embedding, metric), and one per
+  # (embedding, truth label, metric). Truth comes in as the DATA node's own input:
+  # a member must produce every gathered id, so it cannot be a second `from`.
+  - id: EMBED_M
+    # em_metrics_r (poem), measured on be1 (27,815 cells): 12.0 GB peak, 4 min, one
+    # core, per embedding; all-pairs, so memory grows with n_cells^2
+    resources:
+      mem_mb: 180000
+      cores: 8
     inputs:
-      - embedding_tsv
       - rawdata_clusters_truth
+    gather:
+      group_by: DATA
+      from: [embedding_tsv]
     outputs:
-      - id: embedding_metrics
-        path: "{dataset}_embedding_metrics.json"
+      - id: embedding_metrics_tsv
+        path: "{module.id}_embedding_metrics.tsv"
+      - id: embedding_class_metrics_tsv
+        path: "{module.id}_embedding_class_metrics.tsv"
     modules:
-      - id: em-metrics-r
+      - id: em_metrics_r
         name: "Embedding metrics in R"
-        software_environment: "metrics"
+        software_environment: "metrics_r"
         repository:
           url: https://github.com/omni-scrna/metrics
-          commit: 2b9b1a3
+          commit: 4756ab8
           entrypoint: embedding-r
-      #- id: em-metrics-py
-      #  name: "Embedding metrics in python"
-      #  software_environment: "metrics"
-      #  repository:
-      #    url: https://github.com/omni-scrna/metrics
-      #    commit: 2b9b1a3
-      #    entrypoint: embedding-py
+      - id: em_metrics_py
+        name: "Embedding metrics in python (scikit-learn)"
+        software_environment: "metrics_py"
+        repository:
+          url: https://github.com/omni-scrna/metrics
+          commit: 4756ab8
+          entrypoint: embedding-py
 
   - id: NNG
     inputs:
       - embedding_tsv
     outputs:
       - id: neighbors_h5
-        path: "{dataset}_neighbors.h5"
+        path: "{module.id}_neighbors.h5"
     modules:
-      - id: nn-scanpy
+      - id: nn_scanpy
         name: "scanpy KNN graph"
         software_environment: "scanpy"
-        exclude:
-          - cntfct
+        # exclude:   # is this needed? cntfct exclude from 65a3384, reason unknown; off for now
+        #   - cntfct
         repository:
           url: https://github.com/omni-scrna/scanpy
-          commit: b41bf43
+          commit: 9f2b818
           entrypoint: knn
         parameters:
           - n_neighbors: 15
             random_seed: 42
             flavor: "umap"
-      - id: nn-rapids
+      # exact kmknn kNN; connectivities are the Jaccard SNN graph (pruned < 1/16)
+      - id: nn_bixverse
+        name: "bixverse KNN + SNN graph"
+        software_environment: "bixverse"
+        repository:
+          url: https://github.com/omni-scrna/bixverse
+          commit: 622bb4b
+          entrypoint: knn
+        parameters:
+          - n_neighbors: 15
+            random_seed: 42
+      - id: nn_rapids
         name: "rapids-singlecell KNN graph (GPU)"
         software_environment: "rapids_singlecell"
         requires_capabilities: [gpu]
         repository:
           url: https://github.com/omni-scrna/rapids-singlecell
-          commit: b28deb6
+          commit: ee6c825
           entrypoint: knn
         parameters:
           # rsc.pp.neighbors at the cuVS default
@@ -482,39 +605,40 @@ stages:
             random_seed: 42
             flavor: "rapids"
 
-  - id: GRAPH-M
+  # GRAPH_M: graph metrics, one JSON per kNN graph.
+  - id: GRAPH_M
     inputs:
       - neighbors_h5
       - rawdata_clusters_truth
     outputs:
-      - id: graph_metrics
-        path: "{dataset}_graph_metrics.json"
+      - id: graph_metrics_json
+        path: "{module.id}_graph_metrics.json"
     modules:
-      - id: nn-metrics-r
+      - id: nn_metrics_r
         name: "Graph metrics in R"
-        software_environment: "metrics"
+        software_environment: "metrics_r"
         repository:
           url: https://github.com/omni-scrna/metrics
-          commit: 2b9b1a3
+          commit: 4756ab8
           entrypoint: graph-r
 
-  - id: GEOM-M
+  - id: GEOM_M
     inputs:
       - normalized_selected_h5
       - embedding_tsv
       - neighbors_h5
     outputs:
       - id: geometry_metrics
-        path: "{dataset}_geometry_metrics.json"
+        path: "{module.id}_geometry_metrics.json"
       - id: geometry_pair_summary
-        path: "{dataset}_geometry_pair_summary.tsv"
+        path: "{module.id}_geometry_pair_summary.tsv"
     modules:
-      - id: geometry-metrics-py
+      - id: geometry_metrics_py
         name: "Pairwise representation geometry metrics"
-        software_environment: "metrics"
+        software_environment: "metrics_py"
         repository:
           url: https://github.com/omni-scrna/metrics
-          commit: 2b9b1a3
+          commit: 4756ab8
           entrypoint: geometry-py
 
   - id: CLUST
@@ -522,25 +646,26 @@ stages:
       - neighbors_h5
     outputs:
       - id: clusters_tsv
-        path: "{dataset}_clusters.tsv"
+        path: "{module.id}_clusters.tsv"
     modules:
-      - id: cl-scanpy
+      - id: cl_scanpy
         name: "scanpy Leiden clustering"
         software_environment: "scanpy"
         repository:
           url: https://github.com/omni-scrna/scanpy
-          commit: b41bf43
+          commit: 9f2b818
           entrypoint: cluster
         parameters:
           - flavor: ["igraph", "leidenalg"]
             resolution: [0.5, 1.0]
             random_seed: 42
-      - id: cl-seurat
+            partition_type: RBConfiguration
+      - id: cl_seurat
         name: "Seurat clustering"
         software_environment: "seurat"
         repository:
           url: https://github.com/omni-scrna/seurat
-          commit: 537d178
+          commit: 835dd0e
           entrypoint: cluster
         parameters:
           - resolution: [0.5, 1.0]
@@ -555,48 +680,67 @@ stages:
         #    resolution: [0.5, 1.0]
         #    random_seed: 42
         #  #- modularity_algorithm: ["louvain_original", "louvain_multilevel_refinement", "slm", "leiden"]
-      - id: cl-scrapper
-        name: "Scrapper clustering"
+      - id: cl_scrapper
+        name: "scrapper-based clustering"
         software_environment: "scrapper"
         repository:
           url: https://github.com/omni-scrna/scrapper
-          commit: 8a1cfd8
+          commit: 23e4b71
           entrypoint: cluster
         parameters:
-          - flavor: ["leiden_modularity", "leiden_cpm", "multilevel", "walktrap"]
+          - flavor: ["leiden_modularity", "leiden_cpm", "multilevel"]
             resolution: [0.5, 1.0]
-            walktrap_steps: [2, 4]
             random_seed: 42
-      - id: cl-rapids
+      - id: cl_scrapper_walktrap
+        name: "scrapper-based clustering"
+        software_environment: "scrapper"
+        repository:
+          url: https://github.com/omni-scrna/scrapper
+          commit: 23e4b71
+          entrypoint: cluster
+        parameters:
+          - flavor: ["walktrap"]
+            walktrap_steps: [2, 4]
+      - id: cl_bixverse
+        name: "bixverse Leiden clustering"
+        software_environment: "bixverse"
+        repository:
+          url: https://github.com/omni-scrna/bixverse
+          commit: 622bb4b
+          entrypoint: cluster
+        parameters:
+          - resolution: [0.5, 1.0]
+            random_seed: 42
+      - id: cl_rapids
         name: "rapids-singlecell graph clustering (GPU)"
         software_environment: "rapids_singlecell"
         requires_capabilities: [gpu]
         repository:
           url: https://github.com/omni-scrna/rapids-singlecell
-          commit: b28deb6
+          commit: ee6c825
           entrypoint: cluster
         parameters:
-          - method: "rapids-leiden"
+          - flavor: "leiden"
             resolution: [0.5, 1.0]
             random_seed: 42
           # rsc louvain has no seed parameter
-          - method: "rapids-louvain"
+          - flavor: "louvain"
             resolution: [0.5, 1.0]
 
-  - id: CLUST-M
+  - id: CLUST_M
     inputs:
       - clusters_tsv
       - rawdata_clusters_truth
     outputs:
       - id: cluster_metrics
-        path: "{dataset}_cluster_metrics.json"
+        path: "{module.id}_cluster_metrics.json"
     modules:
-      - id: cl-metrics-r
+      - id: cl_metrics_r
         name: "Partition metrics in R"
-        software_environment: "metrics"
+        software_environment: "metrics_r"
         repository:
           url: https://github.com/omni-scrna/metrics
-          commit: 2b9b1a3
+          commit: 4756ab8
           entrypoint: cluster-r
 
   - id: INTG8
@@ -608,54 +752,48 @@ stages:
       - properties_info
     outputs:
       - id: corrected_tsv
-        path: "{dataset}_corrected.tsv"
+        path: "{module.id}_corrected.tsv"
     modules:
-      - id: in-harmony
+      - id: in_harmony
+        requires: { runs_intg8: "yes" }
         name: "Harmony batch correction"
         software_environment: "integrate"
-        exclude:
-          - cntfct
-          - d-pca
-          - d-annotation
-          - d-feat-sel
+        # exclude:   # is this needed? cntfct exclude from 65a3384, reason unknown; off for now
+        #   - cntfct
         repository:
           url: https://github.com/omni-scrna/7-integrate
-          commit: 52c6c64
+          commit: 03bacd6
           entrypoint: harmony-r
         parameters:
           - theta: [0.1, 2]
-      - id: in-seurat
+      - id: in_seurat
+        requires: { runs_intg8: "yes" }
         name: "Seurat IntegrateLayers batch correction"
         software_environment: "seurat"
-        exclude:
-          - d-pca
-          - d-annotation
-          - d-feat-sel
-          - cntfct
+        # exclude:   # is this needed? cntfct exclude from 65a3384, reason unknown; off for now
+        #   - cntfct
         repository:
           url: https://github.com/omni-scrna/seurat
-          commit: db6c6ba
+          commit: 835dd0e
           entrypoint: integrate
         parameters:
           - method: [rpca]
             k_anchor: [5, 20]
-      - id: in-scanorama
+      - id: in_scanorama
+        requires: { runs_intg8: "yes" }
         name: "Scanorama batch correction"
         software_environment: "integrate-py"
-        exclude:
-          - d-pca
-          - d-annotation
-          - d-feat-sel
-          - cntfct
+        # exclude:   # is this needed? cntfct exclude from 65a3384, reason unknown; off for now
+        #   - cntfct
         repository:
           url: https://github.com/omni-scrna/7-integrate-py
-          commit: e005eb5
+          commit: 7658baa
           entrypoint: scanorama
         parameters:
           - knn: [20]
             sigma: [15]
 
-  - id: INTG8-M
+  - id: INTG8_M
     inputs:
       - corrected_tsv
       - rawdata_clusters_truth
@@ -665,14 +803,14 @@ stages:
       - clusters_corrected_tsv
     outputs:
       - id: integration_metrics
-        path: "{dataset}_integration_metrics.json"
+        path: "{module.id}_integration_metrics.json"
     modules:
-      - id: in-metrics-r
+      - id: in_metrics_r
         name: "Integration metrics in R"
-        software_environment: "metrics"
+        software_environment: "metrics_integration_r"
         repository:
           url: https://github.com/omni-scrna/metrics
-          commit: 2b9b1a3
+          commit: 4756ab8
           entrypoint: integration-r
         parameters:
           - k: 20 # knn size for CellMixS cms/entropy/isi (evalIntegration)
@@ -680,68 +818,69 @@ stages:
             cell_min: 10 # min cells per batch for cms's Anderson-Darling test
             ldf_k: 75 # knn size for CellMixS ldfDiff (matches ldfDiff's own default)
             ldf_n_dim: 20 # pre/post dims used for ldfDiff's LDF subspace (matches ldfDiff's own default)
-      - id: in-metrics-py
+      - id: in_metrics_py
         name: "Integration metrics in python (scib-metrics + sklearn)"
-        software_environment: "metrics"
+        software_environment: "metrics_scib"
         repository:
           url: https://github.com/omni-scrna/metrics
-          commit: 2b9b1a3
+          commit: 4756ab8
           entrypoint: integration-py
         parameters:
           - n_neighbors: 90 # knn graph size for clisi_knn (pynndescent)
             random_state: 0 # random seed for the pynndescent approximate KNN search
 
-  - id: NNG-C
+  - id: NNG_C
     inputs:
       - corrected_tsv
     outputs:
       - id: neighbors_corrected_h5
-        path: "{dataset}_neighbors.h5"
+        path: "{module.id}_neighbors.h5"
     modules:
-      - id: nn-scanpy-c
+      - id: nn_scanpy_c
         name: "scanpy KNN graph (corrected embedding)"
         software_environment: "scanpy"
         repository:
           url: https://github.com/omni-scrna/scanpy
-          commit: b41bf43
+          commit: 9f2b818
           entrypoint: knn
         parameters:
           - n_neighbors: 15
             random_seed: 42
             flavor: "umap"
 
-  - id: CLUST-C
+  - id: CLUST_C
     inputs:
       - neighbors_corrected_h5
     outputs:
       - id: clusters_corrected_tsv
-        path: "{dataset}_clusters.tsv"
+        path: "{module.id}_clusters.tsv"
     modules:
-      - id: cl-scanpy-c
+      - id: cl_scanpy_c
         name: "scanpy Leiden clustering (corrected embedding)"
         software_environment: "scanpy"
         repository:
           url: https://github.com/omni-scrna/scanpy
-          commit: b41bf43
+          commit: 9f2b818
           entrypoint: cluster
         parameters:
           - flavor: ["igraph", "leidenalg"]
             resolution: [0.5, 1.0]
             random_seed: 42
+            partition_type: RBConfiguration
 
-  - id: CLUST-E
+  - id: CLUST_E
     inputs:
       - embedding_tsv
     outputs:
       - id: clusters_embedding_tsv
-        path: "{dataset}_clusters.tsv"
+        path: "{module.id}_clusters.tsv"
     modules:
-      - id: cluster-optics
+      - id: cluster_optics
         name: "scikit-learn OPTICS clustering"
-        software_environment: "py_conda"
+        software_environment: "py_conda" # TODO: should we update this env?
         repository:
           url: https://github.com/omni-scrna/clustering-py
-          commit: 8b6a00a
+          commit: 55de2e7
           entrypoint: cluster
         parameters:
           - min_samples: [10, 30, 50]
@@ -756,28 +895,28 @@ stages:
             cluster_method: "xi"
             xi: 0.05
             random_seed: 42
-      - id: cl-rapids-embed
+      - id: cl_rapids_embed
         name: "rapids-singlecell embedding clustering (GPU)"
         software_environment: "rapids_singlecell"
         requires_capabilities: [gpu]
         repository:
           url: https://github.com/omni-scrna/rapids-singlecell
-          commit: b28deb6
+          commit: ee6c825
           entrypoint: cluster_embedding
         parameters:
-          - method: "rapids-kmeans"
+          - flavor: "kmeans"
             n_clusters: [10, 20]
             random_seed: 42
-          # hdbscan and dbscan have no seed parameter; 
-          # Both emit -1 for noise points, which CLUST-M has to handle.
-          - method: "rapids-hdbscan"
+          # hdbscan and dbscan have no seed parameter;
+          # Both emit -1 for noise points, which CLUST_M has to handle.
+          - flavor: "hdbscan"
             min_samples: [10, 30]
             min_cluster_size: 25
           # eps is an absolute distance in PCA space, so it does not transfer
           # across datasets or n_components. Measured on be1 (50 PCs): kNN
           # distances run 4.2-35.6, median 11.8 -- eps 0.5/1.0 was below the
           # closest pair in the data and labelled every cell noise.
-          - method: "rapids-dbscan"
+          - flavor: "dbscan"
             eps: [10, 14]
             min_samples: [10, 30]
 
@@ -786,31 +925,31 @@ stages:
       - normalized_selected_h5
     outputs:
       - id: annotations_tsv
-        path: "{dataset}_annotations.tsv"
+        path: "{module.id}_annotations.tsv"
     modules:
-      - id: an-singler
+      - id: an_singler
         name: singler annotation
         software_environment: annotate
         repository:
           url: https://github.com/omni-scrna/9-annotate
-          commit: 439981c
+          commit: 80ac4fe
         parameters:
           - reference: ["HumanPrimaryCellAtlasData", "BlueprintEncodeData"]
 
-  - id: ANNO-M
+  - id: ANNO_M
     inputs:
       - annotations_tsv
       - rawdata_clusters_truth
     outputs:
       - id: annotation_metrics
-        path: "{dataset}_annotation_metrics.json"
+        path: "{module.id}_annotation_metrics.json"
     modules:
-      - id: an-metrics-r
+      - id: an_metrics_r
         name: "Annotation metrics in R"
-        software_environment: "metrics"
+        software_environment: "metrics_r"
         repository:
           url: https://github.com/omni-scrna/metrics
-          commit: 4cfb831
+          commit: 4756ab8
           entrypoint: annotation-r
 
   - id: CNTFCT
@@ -822,21 +961,20 @@ stages:
       - filtered_cellids
     outputs:
       - id: embedding_tsv
-        path: "{dataset}_embedding.tsv"
+        path: "{module.id}_embedding.tsv"
       - id: loadings_tsv
-        path: "{dataset}_loadings.tsv"
+        path: "{module.id}_loadings.tsv"
     modules:
       - id: cntfct
         name: count-factor
         software_environment: count-factor
         repository:
           url: https://github.com/omni-scrna/count-factor
-          commit: ec9badb
+          commit: 60d8948
         parameters:
           - factorization_type: ["newwave", "scgbm", "glmpca"]
             n_dim: 4
             random_seed: 42
-
 
   # RDIMR: raw dimensionality reduction, for methods that take raw counts and do
   # their own normalization. Reads layers['counts'] from rawdata_h5ad for the
@@ -852,65 +990,137 @@ stages:
       - filtered_featureids
     outputs:
       - id: embedding_tsv
-        path: "{dataset}_embedding.tsv"
+        path: "{module.id}_embedding.tsv"
       - id: loadings_tsv
-        path: "{dataset}_loadings.tsv"
+        path: "{module.id}_loadings.tsv"
     modules:
       # Biwhitened PCA (Stanley et al.): Sinkhorn under a quadratic
       # mean-variance fit, truncated at the Marchenko-Pastur edge, so k is
       # derived, not fixed. Runs on every FILT gene: it needs the noise genes to
       # place the MP edge. --min_gene_cells drops near-empty ones on top.
-      - id: rd-bipca
+      - id: rd_bipca
         name: "BiPCA biwhitened PCA"
         software_environment: "bipca"
         repository:
           url: https://github.com/omni-scrna/bipca
-          commit: 96c0a47
+          commit: e793105
           entrypoint: pca
+        # api 0.8: no defaults in the module, so its former defaults are spelled out
         parameters:
           - random_seed: 42
+            n_iter: 2000
+            sinkhorn_tol: 0.00001
+            min_gene_cells: 10
+            k_max: 200
       # scVI latent space on its own seurat_v3 HVGs (scvi-tools' recipe), so its
       # genes are not a FEAT arm's. The decoder is a nonlinear MLP with no linear
       # gene loadings, so loadings_tsv is written NaN (LinearSCVI would have them).
-      - id: rd-scvi
+      - id: rd_scvi
         name: "scVI latent representation"
         software_environment: "scvi"
         repository:
           url: https://github.com/omni-scrna/scvi
-          commit: cb52eda
+          commit: 5a99dab
           entrypoint: dimred
         parameters:
           - n_top_genes: 2000
             n_latent: 10
             max_epochs: 400
             random_seed: 42
-      # scLENS (Kim et al. 2024, Nat Commun): L1 + log normalization, an RMT cut
-      # against a shuffled null, then a perturbation test on what survives, so k
-      # is derived. Every FILT gene; drops genes in < 15 cells, never cells.
-      # GPU-only: upstream crashes on CPU when cells > genes.
-      - id: rd-sclens
-        name: "scLENS RMT signal detection (GPU)"
-        software_environment: "sclens"
-        requires_capabilities: [gpu]
-        repository:
-          url: https://github.com/omni-scrna/omni-sclens
-          commit: a8856f5
-          entrypoint: pca
-        parameters:
-          - random_seed: 42
+            permutation_seed: 0
 
-  - id: NORM-M
+#      MR Dec 17 2026: parking this until later
+#      # scLENS (Kim et al. 2024, Nat Commun): L1 + log normalization, an RMT cut
+#      # against a shuffled null, then a perturbation test on what survives, so k
+#      # is derived. Every FILT gene; drops genes in < 15 cells, never cells.
+#      # GPU-only: upstream crashes on CPU when cells > genes.
+#      - id: rd_sclens
+#        name: "scLENS RMT signal detection (GPU)"
+#        software_environment: "sclens"
+#        requires_capabilities: [gpu]
+#        repository:
+#          url: https://github.com/omni-scrna/omni-sclens
+#          commit: api-0.8.0
+#          entrypoint: pca
+#        # api 0.8: no defaults in the module; these are scLENS's own defaults
+#        parameters:
+#          - random_seed: 42
+#            device: gpu
+#            signals: robust
+#            min_cells_per_gene: 15
+#            th: 60
+#            n_perturb: 20
+#            p_step: 0.001
+
+  - id: NORM_M
     inputs:
       - embedding_tsv
       - size_factor_tsv
     outputs:
       - id: normalization_metrics
-        path: "{dataset}_normalization_metrics.json"
+        path: "{module.id}_normalization_metrics.json"
     modules:
-      - id: nm-metrics-r
+      - id: nm_metrics_r
         name: "Normalization metrics in R"
-        software_environment: "metrics"
+        software_environment: "metrics_r"
         repository:
           url: https://github.com/omni-scrna/metrics
-          commit: 2b9b1a3
+          commit: 4756ab8
           entrypoint: normalization-r
+
+  # PCA_M: every PCA arm vs pc_exact on the same input matrix.
+  # one gather per FEAT node: one pc_exact per group, and the
+  # FEAT matrix as input for variance explained.
+  - id: PCA_M
+    inputs:
+      - normalized_selected_h5
+    gather:
+      group_by: FEAT
+      from: [embedding_tsv, loadings_tsv]
+    outputs:
+      - id: pca_metrics_tsv
+        path: "{module.id}_pca_metrics.tsv"
+    modules:
+      - id: pca_metrics_py
+        name: "PCA accuracy vs exact reference"
+        software_environment: "metrics_py"
+        repository:
+          url: https://github.com/omni-scrna/metrics
+          commit: 4756ab8
+          entrypoint: pca-gather
+        parameters:
+          - reference_module: pc_exact
+            ks: "5,10,20,30,50" # subspace sizes k for subspace_sin / scores_sin
+
+  # PCA_RESULTS: every PCA_M table concatenated into one (global gather).
+  - id: PCA_RESULTS
+    gather:
+      from: pca_metrics_tsv
+      path: results
+    outputs:
+      - id: pca_results_tsv
+        path: "pca_results.tsv"
+    modules:
+      - id: pca_results
+        name: "PCA metrics, all tables row-bound"
+        software_environment: "metrics_py"
+        repository:
+          url: https://github.com/omni-scrna/metrics
+          commit: 4756ab8
+          entrypoint: pca-results
+
+  - id: REPORT_PCA
+    gather:
+      from: pca_results_tsv
+      path: reports
+    outputs:
+      - id: report_html
+        path: "pca.html"
+    modules:
+      - id: pca_report
+        name: "PCA accuracy report (Quarto)"
+        software_environment: "metrics_report"
+        repository:
+          url: https://github.com/omni-scrna/metrics
+          commit: 4756ab8
+          entrypoint: pca-report

@@ -1,0 +1,21 @@
+# runs all rcppml modules (entrypoints pca and nmf, CPU and GPU) + all of DATA
+# nr_scrapper is the NORM: it provides nonneg, which the nmf modules require.
+# pc_exact is the PCA_M reference, so PCA_M can score the rcppml arms against it.
+# --filter skips requires_capabilities pruning, so the GPU modules are kept: run on a GPU host
+#   ob run benchmark_conda.yaml --filter filters/rcppml.yaml --with-capability gpu
+# or drop pc_rcppml_gpu and pc_rcppml_nmf_gpu below for a CPU-only run.
+picks:
+  DATA: {'*': all}
+  FILT: {fi_scrapper: first}
+  NORM: {nr_scrapper: first}
+  FEAT: {fe_scrapper: first}
+  PCA:
+    pc_rcppml: all
+    pc_rcppml_nmf: all
+    pc_rcppml_gpu: all
+    pc_rcppml_nmf_gpu: all
+    pc_exact: first
+  # gathers: cutting every producer of a gathered id fails the DAG, so keep them
+  PCA_M: {'*': all}
+  PCA_RESULTS: {'*': all}
+  #REPORT_PCA: {'*': all}

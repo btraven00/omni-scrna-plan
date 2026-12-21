@@ -2,12 +2,11 @@
 
 [![Open in OBEditor](https://img.shields.io/badge/open-obeditor-0078d4?style=flat)](https://omnibenchmark.github.io/obeditor?url=https://github.com/omni-scrna/split-stages-plan/blob/main/benchmark_conda.yaml)
 
-
 This benchmark lays out stages for each step of an scRNA-seq pipeline
 
 ## Overview
 
-This benchmark was created using [OmniBenchmark](https://omnibenchmark.org) v0.5.0, a framework for automated scientific benchmarking.
+This benchmark is aligned with the v0.8 API of [OmniBenchmark](https://omnibenchmark.org), a framework for automated scientific benchmarking.
 
 ## Author
 
@@ -20,16 +19,17 @@ This project is licensed under the MIT License.
 ## Getting Started
 
 1. Install OmniBenchmark:
+
    ```bash
    pip install omnibenchmark
    ```
 
 2. Run the benchmark:
    ```bash
-   ob run benchmark.yaml
+   ob run --cores 4 benchmark_conda.yaml
    ```
 
-## Run output validatoin
+## Run output validation
 
 ```bash
 pixi run validate-artifacts

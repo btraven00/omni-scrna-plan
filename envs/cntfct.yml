@@ -16,12 +16,12 @@ dependencies:
 # Dropped, matching count-factor's pixi.toml: `datatable` (the Python/H2O
 # package -- run.R uses R's data.table, listed below), `yaml` (the C library --
 # run.R reads no YAML; r-yaml is separate) and `r-optparse` (run.R parses with
-# argparser). None are loaded by run.R or check.R.
+# obkit). None are loaded by run.R or check.R.
 - bioconductor-delayedarray >=0.36.0,<0.37
 - r-base >=4.5.3,<4.6
 - bioconda::bioconductor-anndatar >=1.0.2,<2
 - bioconductor-singlecellexperiment
-- r-argparser
+- r-obkit >=0.2.0,<0.3
 - r-stringr
 - r-yaml
 - r-data.table 

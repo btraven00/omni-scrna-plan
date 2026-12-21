@@ -1,0 +1,11 @@
+# runs only the rapids modules (PCA, NNG, CLUST, CLUST_E) + all of DATA; FILT/NORM/FEAT use scrapper since rapids has no module there
+picks:
+  DATA: {'*': all}
+  FILT: {fi_scrapper: all}
+  NORM: {nr_scrapper: all}
+  FEAT: {fe_scrapper: all}
+  PCA:  {pc_rapids: all}
+  NNG:  {nn_rapids: all}
+  CLUST: {cl_rapids: all}
+  CLUST_E: {cl_rapids_embed: all}
+

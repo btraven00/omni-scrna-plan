@@ -3,13 +3,13 @@ name: 7-integrate
 channels:
 - conda-forge
 - bioconda
+- https://prefix.dev/almost-conductor
 - nodefaults
 dependencies:
 - r-base >=4.5
 - r-harmony *
 - bioconductor-rhdf5 *
 - r-data.table *
-- r-argparser *
-- r-jsonlite *
 - r-magrittr *
 - r-yaml *
+- r-obkit >=0.2.0,<0.3

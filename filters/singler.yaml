@@ -1,0 +1,11 @@
+# runs the 9-annotate module (ANNO: an_singler, both celldex references) on be1, over one
+# FILT/NORM/FEAT stream; ANNO reads only FEAT's normalized_selected_h5.
+# The references are fetched by celldex on first use, so the job needs network access.
+# Usage: ob run benchmark_conda.yaml --filter filters/singler.yaml
+# 44d965bf = d_integration's be1 combo; it changes if that parameter set changes.
+picks:
+  DATA: {d_integration: ["44d965bf"]}
+  FILT: {fi_scrapper: first}
+  NORM: {nr_scrapper: first}
+  FEAT: {fe_scrapper: first}
+  ANNO: {an_singler: all}

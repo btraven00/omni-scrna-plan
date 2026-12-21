@@ -1,0 +1,9 @@
+# runs the omni-sclens module (RDIMR: rd_sclens) on be1; RDIMR reads DATA and FILT only
+# GPU: rd_sclens requires_capabilities [gpu] and --filter skips capability pruning, so run
+# this on a CUDA host (the module refuses to start with --device gpu and no CUDA).
+# Usage: ob run benchmark_conda.yaml --filter filters/sclens.yaml
+# 44d965bf = d_integration's be1 combo; it changes if that parameter set changes.
+picks:
+  DATA: {d_integration: ["44d965bf"]}
+  FILT: {fi_scrapper: first}
+  RDIMR: {rd_sclens: all}

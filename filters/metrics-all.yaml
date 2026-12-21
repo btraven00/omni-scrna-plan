@@ -1,0 +1,42 @@
+# Slice: every metrics module, over one thin upstream stream per dataset.
+# 2 datasets (d_integration: be1 + pancreas, the only DATA module that provides
+# runs_feat, runs_pca and runs_intg8), then one module, first combo, per stage.
+# CPU only: --filter skips requires_capabilities pruning, so no GPU module is listed.
+# Usage: ob run benchmark_conda.yaml --filter filters/metrics-all.yaml -- --resources mem_mb=<MB the machine can spare>
+#   (EMBED_M declares 180 GB per job)
+#
+# Metrics stage   fed by
+#   EMBED_M       PCA embeddings, gathered per dataset
+#   NORM_M        PCA embedding + FILT size factors
+#   PCA_M         PCA (pc_exact is the only arm, so it is compared with itself;
+#                 add e.g. `pc_scrapper: first` under PCA for a real comparison,
+#                 at the cost of doubling everything downstream of PCA)
+#   PCA_RESULTS / REPORT_PCA   PCA_M
+#   GRAPH_M       NNG
+#   GEOM_M        FEAT matrix + PCA embedding + NNG graph
+#   CLUST_M       CLUST
+#   INTG8_M       INTG8 + NNG_C + CLUST_C
+#   ANNO_M        ANNO
+picks:
+  DATA: {d_integration: all}
+  FILT: {fi_scrapper: first}
+  NORM: {nr_scrapper: first}
+  FEAT: {fe_scrapper: first}
+  PCA:  {pc_exact: first}
+  NNG:  {nn_scanpy: first}
+  CLUST: {cl_scanpy: first}
+  INTG8: {in_harmony: first}
+  NNG_C: {nn_scanpy_c: first}
+  CLUST_C: {cl_scanpy_c: first}
+  #ANNO: {an_singler: first}
+  # metrics: every module
+  EMBED_M: {'*': all}
+  NORM_M: {'*': all}
+  PCA_M: {'*': all}
+  PCA_RESULTS: {'*': all}
+  #REPORT_PCA: {'*': all}
+  GRAPH_M: {'*': all}
+  GEOM_M: {'*': all}
+  CLUST_M: {'*': all}
+  INTG8_M: {'*': all}
+  #ANNO_M: {'*': all}

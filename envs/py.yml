@@ -2,6 +2,7 @@
 name: py_conda
 channels:
   - conda-forge
+  - https://repo.prefix.dev/almost-conductor
 dependencies:
   - python=3.11
   - scanpy
@@ -12,3 +13,4 @@ dependencies:
   - h5py
   - numpy
   - anndata
+  - obkit >=0.2.0,<0.3
