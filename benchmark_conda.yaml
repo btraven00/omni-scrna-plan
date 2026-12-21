@@ -339,6 +339,24 @@ stages:
             blas_threads: 0
             n_components: 50
             random_seed: 42
+      # IncrementalPCA over 5000-cell chunks read from disk (disk-backed X), so
+      # peak memory follows chunk_size, not the dataset. solver, dense and dtype
+      # are refused in this mode; random_seed has no effect but is required.
+      - id: pc_scanpy_chunked
+        requires: { runs_pca: "yes" }
+        name: "scanpy PCA, chunked (IncrementalPCA, disk-backed)"
+        software_environment: "scanpy"
+        repository:
+          url: https://github.com/omni-scrna/scanpy
+          commit: 50d1c7d   # head of omni-scrna/scanpy#34; re-pin to the merge commit
+          entrypoint: pca
+        parameters:
+          - chunked: true
+            chunk_size: 5000
+            loader: disk
+            blas_threads: 0
+            n_components: 50
+            random_seed: 42
       # Exact reference for PCA_M: dense LAPACK SVD in float64, one parameter
       # set so PCA_M finds exactly one reference per input matrix.
       - id: pc_exact

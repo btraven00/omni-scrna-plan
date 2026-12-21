@@ -10,6 +10,7 @@ picks:
   PCA:
     pc_exact: first
     pc_scanpy: first
+    pc_scanpy_chunked: first
     pc_scrapper: first
     pc_rcppml: first
     pc_rcppml_nmf: first
