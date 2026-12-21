@@ -1,4 +1,6 @@
 #!/usr/bin/env Rscript
+# embedding_tsv: a header row "cell_id, PC1..PCn", then one row per cell with a
+# unique id and n finite numbers. Base R only.
 
 args <- commandArgs(trailingOnly = TRUE)
 
@@ -6,14 +8,24 @@ validate_file <- function(path) {
   ok <- TRUE
 
   tryCatch({
-    df <- read.table(path, header = TRUE, sep = "\t", check.names = FALSE)
+    df <- read.table(path, header = TRUE, sep = "\t", check.names = FALSE,
+                     quote = "", comment.char = "",
+                     colClasses = c("character"), stringsAsFactors = FALSE)
+    n <- ncol(df) - 1
 
-    if (!identical(colnames(df)[1:2], c("cell_id", "PC1"))) {
-      stop(sprintf("columns must start cell_id, PC1; got %s", paste(head(colnames(df), 2), collapse = ", ")))
+    if (colnames(df)[1] != "cell_id") {
+      stop(sprintf("first column is %s, expected cell_id", colnames(df)[1]))
+    }
+    if (n < 1 || !identical(colnames(df)[-1], paste0("PC", seq_len(n)))) {
+      stop(sprintf("columns after cell_id must be PC1..PCn; got %s",
+                   paste(head(colnames(df)[-1], 3), collapse = ", ")))
     }
     if (nrow(df) == 0) stop("empty file")
     if (ncol(df) < 10) stop("too few columns")
-    if (anyNA(df[1, -1])) stop("first data row contains non-numeric values in PC columns")
+    if (anyDuplicated(df[[1]])) stop("duplicate cell_id values")
+    # every row, not just the first; as.numeric gives NA (with a warning) for text
+    pcs <- suppressWarnings(vapply(df[-1], as.numeric, numeric(nrow(df))))
+    if (!all(is.finite(pcs))) stop("PC columns contain non-numeric, NA or infinite values")
 
   }, error = function(e) {
     message(sprintf("FAIL\t%s\t%s", path, e$message))

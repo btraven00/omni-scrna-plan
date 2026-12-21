@@ -302,6 +302,8 @@ stages:
           - script: validators/PCA/embedding_tsv/validate.R
       - id: loadings_tsv
         path: "{module.id}_loadings.tsv"
+        validators:
+          - script: validators/PCA/loadings_tsv/validate.R
     modules:
       # bixverse standardises genes by default (normalise_variance = TRUE);
       # randomised SVD on a dense copy of the matrix.
